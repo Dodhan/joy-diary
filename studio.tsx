@@ -1,12 +1,12 @@
 "use client";
 import {useState,useRef,useEffect,type PointerEvent as PE} from "react";
-import {ChevronLeft,ChevronRight,Check,X,RotateCw,Scaling,Plus,CalendarDays,Heart,Search,Trash2,Download,ChevronDown,ImagePlus,PenLine} from "lucide-react";
-import {type Entry,type Piece,type RecordMap,pad,weekDay,todayKey,dateLabel,moods,weather,names,fonts,fontFamilies,inks,papers,tapeNames,scales} from "./model";
+import {Move,Scissors,ChevronLeft,ChevronRight,Check,X,RotateCw,Scaling,Plus,CalendarDays,Heart,Search,Trash2,Download,ChevronDown,ImagePlus,PenLine} from "lucide-react";
+import {type Cut,mergeCuts,stripMask,type Entry,type Piece,type RecordMap,pad,weekDay,todayKey,dateLabel,moods,weather,names,fonts,fontFamilies,inks,papers,tapeNames,scales} from "./model";
 import {Sticker,Tape,Artwork,Face,ToolArt,Sky,Sparkles} from "./art";
 
 export const tools=["스티커","테이프","글씨","사진","종이"] as const;
 export type Tool=typeof tools[number];
-export type Drawer=Tool|"달력"|"날씨"|"모아보기"|"좋아요"|"설정"|"삭제"|"큰 사진"|"사진 떼기"|"새 글씨"|"이동";
+export type Drawer=Tool|"달력"|"날씨"|"모아보기"|"좋아요"|"설정"|"삭제"|"큰 사진"|"사진 떼기"|"테이프 부분 삭제"|"새 글씨"|"이동";
 export function Calendar({day,records,choose,jump}:{day:string,records:RecordMap,choose:(d:string)=>void,jump:()=>void}){
  const [y,m]=day.split("-").map(Number);
  const [month,setMonth]=useState(y*12+(m-1));
@@ -70,7 +70,7 @@ export function Shelf({mode,entry,add,patch,switchTo,photo}:{mode:Drawer,entry:E
  if(mode==="스티커")return <>
   <button className="newlabel" onClick={()=>switchTo("새 글씨")}><PenLine size={18}/>내 글씨로 스티커 만들기</button>
   <div className="stickers">{names.map((v,i)=><button key={v} aria-label={v} title={v} onClick={()=>add({kind:"sticker",index:i})}><Sticker n={i}/></button>)}</div></>
- if(mode==="테이프")return <div className="tapes">{tapeNames.map((t,i)=><button key={t} title={t} aria-label={t} onClick={()=>add({kind:"tape",index:i,w:.42,r:-7})}><Tape n={i}/></button>)}</div>
+ if(mode==="테이프")return <><h3 className="miniHeading">새 테이프 붙이기</h3><div className="tapes">{tapeNames.map((t,i)=><button key={t} title={t} aria-label={t} onClick={()=>add({kind:"tape",index:i,w:.42,r:-7})}><Tape n={i}/></button>)}</div></>
  if(mode==="종이")return <div className="papers">{papers.map((t,i)=><button key={t} aria-pressed={i===entry.paper} onClick={()=>{patch({paper:i});switchTo(null)}}><span className={"paperSample paper"+i}/>{t}</button>)}</div>
  if(mode==="날씨")return <div className="weatherList">{weather.map((v,i)=><button key={v} aria-pressed={entry.weather===i} onClick={()=>{patch({weather:i});switchTo(null)}}><Sky n={i}/>{v}</button>)}<button aria-pressed={entry.weather<0} onClick={()=>{patch({weather:-1});switchTo(null)}}>선택 안 함</button></div>
  if(mode==="사진")return <button className="primary" onClick={photo}><ImagePlus/>사진 추가</button>
@@ -83,6 +83,7 @@ export function Decal({p,active,onPick,change,remove,zoom}:{p:Piece,active:boole
  const drag=useRef<DragState|null>(null);
  const start=(e:PE,mode:DragState["mode"])=>{
    e.preventDefault();e.stopPropagation();
+   if(e.button!==0||!e.isPrimary||drag.current)return;
    const el=item.current!,{width,height,left,top}=el.parentElement!.getBoundingClientRect();
    drag.current={mode,cx:left+p.x*width,cy:top+p.y*height,px:e.clientX,py:e.clientY,start:p,width,height,pointer:e.pointerId};
    el.setPointerCapture(e.pointerId);onPick();
@@ -90,7 +91,11 @@ export function Decal({p,active,onPick,change,remove,zoom}:{p:Piece,active:boole
  const move=(e:PE)=>{
    const d=drag.current;if(!d||d.pointer!==e.pointerId)return;
    const a=d.start,dx=e.clientX-d.px,dy=e.clientY-d.py;
-   if(d.mode==="move")change({...a,x:limit(a.x+dx/d.width,.06,.94),y:limit(a.y+dy/d.height,.08,.92)});
+   if(d.mode==="move"){
+    if(Math.hypot(dx,dy)<2)return;
+    const margin=a.kind==="tape"?Math.min(.08,18/d.height):.08;
+    change({...a,x:limit(a.x+dx/d.width,.06,.94),y:limit(a.y+dy/d.height,margin,1-margin)});
+   }
    if(d.mode==="size"){
     const ratio=Math.hypot(e.clientX-d.cx,e.clientY-d.cy)/Math.max(1,Math.hypot(d.px-d.cx,d.py-d.cy));
     change({...a,w:limit(a.w*ratio,a.kind==="tape"||a.kind==="label"?.2:.12,.94)});
@@ -100,25 +105,74 @@ export function Decal({p,active,onPick,change,remove,zoom}:{p:Piece,active:boole
     change({...a,r:(a.r+delta*180/Math.PI)%360});
    }
  };
- const name=p.kind==="photo"?"사진":p.kind==="sticker"?names[p.index]:p.kind==="tape"?tapeNames[p.index]:p.label;
- return <div className={"decal "+p.kind+(active?" selected":"")} ref={item} style={{left:p.x*100+"%",top:p.y*100+"%",width:p.w*100+"%",transform:"translate(-50%,-50%) rotate("+p.r+"deg)"}}
+ const name=p.kind==="photo"?"사진":p.kind==="sticker"?names[p.index]:p.kind==="tape"?tapeNames[p.index]+" 테이프":p.label;
+ return <div className={"decal "+(p.kind==="tape"?"tapePiece":p.kind)+(active?" selected":"")} ref={item} style={{left:p.x*100+"%",top:p.y*100+"%",width:p.w*100+"%",transform:"translate(-50%,-50%) rotate("+p.r+"deg)"}}
   role="group" aria-label={name} tabIndex={0} onPointerDown={e=>start(e,"move")} onPointerMove={move}
-  onLostPointerCapture={()=>drag.current=null} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}
+  onLostPointerCapture={ev=>{if(ev.pointerId===drag.current?.pointer)drag.current=null}} onPointerUp={ev=>{if(ev.pointerId===drag.current?.pointer)drag.current=null}} onPointerCancel={()=>drag.current=null}
   onKeyDown={e=>{
    if(e.target!==e.currentTarget)return;
-   if(e.key==="Delete")remove();
-   if(e.key==="Enter"||e.key===" ")onPick();
+   if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();remove()}
+   if(e.key==="Enter"||e.key===" "){e.preventDefault();onPick()}
    if(e.key.startsWith("Arrow")){
     e.preventDefault();onPick();
     change({...p,x:limit(p.x+.02*(+(e.key==="ArrowRight")-+(e.key==="ArrowLeft")),.06,.94),y:limit(p.y+.02*(+(e.key==="ArrowDown")-+(e.key==="ArrowUp")),.08,.92)});
    }
   }}>
-  <span className="decalinner"><Artwork p={p}/></span>
+  <span className="decalinner" style={p.kind==="tape"?stripMask(p.cuts):undefined}><Artwork p={p}/></span>
   {active&&<>
-    <button className="handle del" aria-label="꾸미기 삭제" onPointerDown={e=>e.stopPropagation()} onClick={remove}><X/></button>
+    <button className="handle del" aria-label={p.kind==="tape"?"테이프 떼기":"꾸미기 삭제"} onPointerDown={e=>e.stopPropagation()} onClick={remove}><X/></button>
     <button className="handle turn" aria-label="드래그해서 회전" onPointerDown={e=>start(e,"turn")} onKeyDown={e=>{if(e.key==="Enter")change({...p,r:(p.r+15)%360})}}><RotateCw/></button>
     <button className="handle grow" aria-label="드래그해서 크기 조절" onPointerDown={e=>start(e,"size")} onKeyDown={e=>{if(e.key==="Enter")change({...p,w:p.w>.8?.25:p.w+.05})}}><Scaling/></button>
     {p.kind==="photo"&&<button className="handle zoom" onPointerDown={e=>e.stopPropagation()} onClick={zoom} aria-label="사진 크게 보기"><Search/></button>}
   </>}
  </div>
+}
+
+export function TapeList({items,pick,drop,hint}:{hint:boolean,items:Piece[],pick:(p:Piece,moving:boolean)=>void,drop:(p:Piece)=>void}){
+ if(!items.length)return null;
+ return <div className="usedTapes">
+  <h3 className="miniHeading">{hint?"빈 페이지의 기본 테이프":<>이 페이지에 붙인 테이프 <small>{items.length}</small></>}</h3>
+  <div className="tapeList">{[...items].reverse().map((p,i)=>{
+    const name=tapeNames[p.index]+" "+(items.length-i);
+    return <div className="tapeRow" key={p.key}>
+     <button className="tapeChoice" aria-label={name+" 편집"} onClick={()=>pick(p,false)}>
+      <span style={stripMask(p.cuts)}><Tape n={p.index}/></span><span>{tapeNames[p.index]}</span>
+     </button>
+     <button aria-label={name+" 이동"} onClick={()=>pick(p,true)}><Move size={16}/>이동</button>
+     <button className="danger" aria-label={name+" 삭제"} onClick={()=>drop(p)}><Trash2 size={16}/>삭제</button>
+    </div>
+  })}</div>
+ </div>
+}
+
+export function CutTape({p,apply}:{p:Piece,apply:(ranges:Cut[])=>void}){
+ const [from,setFrom]=useState(36),[to,setTo]=useState(64);
+ const start=useRef<number|null>(null);
+ const all=mergeCuts([...(p.cuts||[]),[from,to]]);
+ const full=all.length===1&&all[0][0]===0&&all[0][1]===100;
+ const value=(ev:PE<HTMLDivElement>)=>{
+   const r=ev.currentTarget.getBoundingClientRect();
+   return limit(Math.round(100*(ev.clientX-r.left)/r.width),0,100);
+ };
+ return <section className="cutPanel">
+  <p>테이프에서 지울 곳을 손가락으로 그어 줘. 아래에서 시작과 끝을 조절할 수 있어.</p>
+  <div className="cutSample" onPointerDown={ev=>{
+    if(ev.button!==0||!ev.isPrimary)return;
+    start.current=value(ev);ev.currentTarget.setPointerCapture(ev.pointerId);
+    setFrom(Math.max(0,start.current-5));setTo(Math.min(100,start.current+5));
+   }} onPointerMove={ev=>{
+    if(start.current===null||!ev.isPrimary)return;
+    const a=value(ev);
+    if(a!==start.current){setFrom(Math.min(start.current,a));setTo(Math.max(start.current,a))}
+   }} onLostPointerCapture={()=>start.current=null}>
+   <div style={stripMask(p.cuts)}><Tape n={p.index}/></div>
+   <div className="eraseBand" style={{left:from+"%",width:to-from+"%"}}/>
+  </div>
+  <label>시작<input type="range" min={0} max={100} value={from} aria-label="지우기 시작" onChange={ev=>setFrom(Math.min(to-1,Number(ev.target.value)))}/><output>{from}%</output></label>
+  <label>끝<input type="range" min={0} max={100} value={to} aria-label="지우기 끝" onChange={ev=>setTo(Math.max(from+1,Number(ev.target.value)))}/><output>{to}%</output></label>
+  <div className="cutActions">
+   {p.cuts?.length?<button onClick={()=>apply([])}>원래대로</button>:null}
+   <button className="primary" onClick={()=>apply(all)}><Scissors size={17}/>{full?"테이프 전체 삭제":"선택한 부분 삭제"}</button>
+  </div>
+ </section>
 }

@@ -2,18 +2,22 @@
 import {restoreBook} from "./restore";
 import {logout} from "./cloud";
 import {Picture} from "./picture";
-import {LogOut,FileUp} from "lucide-react";
+import {Move,Scissors,LogOut,FileUp} from "lucide-react";
 import {useState,useEffect,useRef,useLayoutEffect,type CSSProperties} from "react";
 import {PenLine,BookOpen,Heart,Settings,CalendarDays,ChevronDown,Check,X,Download,Trash2,CheckCheck,ImagePlus,CloudAlert,RotateCcw,LoaderCircle,Search,Ellipsis,EyeOff,Eye,LockKeyhole,CloudCheck,ArrowUpToLine} from "lucide-react";
 import {useJournal,download,exportBook,uploadPhoto} from "./useJournal";
-import {Calendar,Archive,Shelf,Decal,tools,type Drawer} from "./studio";
+import {Calendar,Archive,Shelf,Decal,TapeList,CutTape,tools,type Drawer} from "./studio";
 import {Sticker,Face,Sky,Tape,Sparkles,ToolArt} from "./art";
-import {type Piece,type Entry,dateLabel,validDay,todayKey,weekDay,moods,weather,fontFamilies,scales,inks,filled} from "./model";
+import {type Cut,type Piece,type Entry,dateLabel,validDay,todayKey,weekDay,moods,weather,fontFamilies,scales,inks,filled} from "./model";
 const titles:Partial<Record<Drawer,string>>={"테이프":"마스킹테이프","달력":"날짜 선택","글씨":"글씨 꾸미기","종이":"노트 고르기","모아보기":"일기 모아보기","좋아요":"좋아하는 일기","새 글씨":"글씨 스티커","이동":"날짜로 이동","설정":"내 일기장","삭제":"일기 삭제","큰 사진":"사진"};
+const starterTape:Piece={key:"00000000-0000-4000-8000-000000000010",kind:"tape",index:0,x:.825,y:.835,w:.27,r:-15};
+type Undo={piece:Piece,day:string,at:number,wasHint:boolean};
 export default function Diary(){
  const j=useJournal(),e=j.entry;
  const [drawer,setDrawer]=useState<Drawer|null>(null);
- const [piece,setPiece]=useState<string|null>(null);
+ const [piece,setKey]=useState<string|null>(null);
+ const [placing,setPlacing]=useState(false);
+ const setPiece=(key:string|null)=>{setKey(key);setPlacing(false)};
  const [msg,setMsg]=useState("");
  const [pending,setPending]=useState(false);
  const [hide,setHide]=useState(false);
@@ -21,19 +25,34 @@ export default function Diary(){
  const [today,setToday]=useState(e.day);
  const [zoom,setZoom]=useState("");
  const [photoToRemove,setPhotoToRemove]=useState<Piece|null>(null);
- const [undo,setUndo]=useState<{piece:Piece,day:string}|null>(null);
+ const [undo,setUndo]=useState<Undo|null>(null);
  const overlay=useRef<HTMLDialogElement>(null);
  const file=useRef<HTMLInputElement>(null);
  const restore=useRef<HTMLInputElement>(null);
  const note=useRef<HTMLTextAreaElement>(null);
  const scroll=useRef<HTMLDivElement>(null);
  const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
- const selected=e.pieces.find(p=>p.key===piece);
+ const hint=!j.loading&&!e.text&&!e.pieces.length&&!e.tapeEdited;
+ const visiblePieces=hint?[starterTape]:e.pieces;
+ const selected=visiblePieces.find(p=>p.key===piece);
+ const tape=selected?.kind==="tape"?selected:null;
+ const undoPiece=()=>{
+  if(!undo||undo.day!==j.draft.current.day)return;
+  const parts=j.draft.current.pieces.filter(p=>p.key!==undo.piece.key);
+  if(undo.wasHint&&!parts.length&&!j.draft.current.text){
+   j.change({pieces:[],tapeEdited:false});setPiece(null);
+  }else{
+   if(parts.length>=80){notify("한 페이지에 80개까지 붙일 수 있어.");return}
+   parts.splice(Math.min(undo.at,parts.length),0,undo.piece);
+   j.change({pieces:parts});setPiece(undo.piece.key);
+  }
+  setHide(false);setMsg("");setUndo(null);
+ };
  const contentStyle={"--writing-font":fontFamilies[e.font],"--ink":inks[e.ink],"--scale":scales[e.font]*(.9+e.size*.1),"--line":(35+e.size*3)+"px"} as CSSProperties;
  const notify=(s:string,removed?:Piece)=>{
-   setMsg(s);setUndo(removed?{piece:removed,day:e.day}:null);
+   setMsg(s);setUndo(removed?{piece:removed,day:e.day,at:Math.max(0,e.pieces.findIndex(x=>x.key===removed.key)),wasHint:hint}:null);
    if(toastTimer.current)clearTimeout(toastTimer.current);
-   toastTimer.current=setTimeout(()=>{setMsg("");setUndo(null)},removed?4000:2300);
+   toastTimer.current=setTimeout(()=>{setMsg("");setUndo(null)},removed?6500:2300);
  };
  const close=()=>{if(!pending)setDrawer(null)};
  const show=(d:Drawer)=>{if(j.loading||pending)return;setPiece(null);setDrawer(d)};
@@ -50,16 +69,43 @@ export default function Diary(){
    const view=scroll.current;
    const y=view?(view.scrollTop+view.clientHeight*.52)/Math.max(view.scrollHeight,1):.5;
    const p:Piece={key:crypto.randomUUID(),kind:"sticker",index:0,x:[.55,.33,.65,.48][items.length%4],y,w:.215,r:0,...a};
-   j.change({pieces:[...items,p]});setHide(false);setPiece(p.key);setDrawer(null);
+   j.change({pieces:[...items,p],...(p.kind==="tape"?{tapeEdited:true}:{})});setHide(false);setPiece(p.key);setDrawer(null);
  };
- const move=(p:Piece)=>j.change({pieces:j.draft.current.pieces.map(a=>a.key===p.key?p:a)});
+ const move=(p:Piece)=>{
+   const list=j.draft.current.pieces;
+   if(!list.some(x=>x.key===p.key)&&p.key===starterTape.key&&!list.length){
+    j.change({pieces:[p],tapeEdited:true});return;
+   }
+   j.change({pieces:list.map(a=>a.key===p.key?p:a)});
+ };
+ const pickTape=(p:Piece,moving:boolean)=>{
+   setDrawer(null);setHide(false);setPiece(p.key);setPlacing(moving);
+   if(!moving)requestAnimationFrame(()=>{
+     const v=scroll.current;
+     if(v)v.scrollTop=p.y*v.scrollHeight-v.clientHeight*.5;
+   });
+ };
+ const placeAt=(clientX:number,clientY:number)=>{
+   if(!tape)return;
+   const box=scroll.current?.firstElementChild?.getBoundingClientRect();if(!box)return;
+   const dy=Math.min(.08,18/box.height);
+   move({...tape,x:Math.max(.06,Math.min(.94,(clientX-box.left)/box.width)),y:Math.max(dy,Math.min(1-dy,(clientY-box.top)/box.height))});
+   setPlacing(false);
+ };
  const remove=(p:Piece,confirmPhoto=false)=>{
    if(p.kind==="photo"&&!confirmPhoto){setPhotoToRemove(p);show("사진 떼기");return}
-   j.change({pieces:j.draft.current.pieces.filter(a=>a.key!==p.key)});setPiece(null);
-   if(p.kind!=="photo")notify("장식을 뗐어.",p);
+   j.change({pieces:j.draft.current.pieces.filter(a=>a.key!==p.key),...(p.kind==="tape"?{tapeEdited:true}:{})});setPiece(null);
+   if(p.kind!=="photo")notify(p.kind==="tape"?"테이프를 뗐어.":"장식을 뗐어.",p);
+ };
+ const applyCuts=(cuts:Cut[])=>{
+   if(!tape)return;
+   setDrawer(null);
+   if(cuts.length===1&&cuts[0][0]===0&&cuts[0][1]===100){remove(tape);return}
+   move({...tape,cuts});setPiece(null);
+   notify(cuts.length?"선택한 부분을 지웠어.":"테이프를 복원했어.",tape);
  };
  const bringForward=()=>{
-   if(!selected)return;
+   if(!selected||hint)return;
    j.change({pieces:[...e.pieces.filter(p=>p.key!==piece),selected]});setPiece(null);
  };
  const attach=async(f:File)=>{
@@ -129,7 +175,7 @@ export default function Diary(){
  const calendar=<Calendar day={e.day} records={j.records} choose={go} jump={dateJump}/>;
  const [year,month,day]=e.day.split("-").map(Number);
  const photo=()=>{file.current?.click()};
- return <main className="main" onPointerDown={ev=>{if(!(ev.target as Element).closest(".decal,.selectionBar"))setPiece(null)}}>
+ return <main className="main" onPointerDown={ev=>{if(!(ev.target as Element).closest(".decal,.selectionBar,.tapeBar,.placeTarget,dialog"))setPiece(null)}}>
   <header className="mast">
    <button className="brand" onClick={()=>go(today)} aria-label="조이의 일기장 오늘로 가기"><Sticker n={0}/><span>조이의 일기장</span><svg viewBox="0 0 36 35" aria-hidden><path d="M16 31C-7 10 10-4 18 12 26-3 43 9 16 31Z" fill="#ff99af" stroke="#e26d86" strokeWidth="2.6" strokeLinejoin="round"/><path d="M9 11l1-1" stroke="#fff" strokeWidth="3" strokeLinecap="round"/></svg></button>
    <nav aria-label="주 메뉴">
@@ -165,18 +211,30 @@ export default function Diary(){
        <div className="writing" ref={scroll}>
         <div className={"canvas paper"+e.paper} onClick={ev=>{if(ev.target===ev.currentTarget)note.current?.focus()}}>
          <textarea aria-label="일기 내용" ref={note} rows={1} maxLength={50000} spellCheck={false} placeholder={e.day===today?"오늘은 어떤 하루였어?":"이날은 어떤 하루였어?"} disabled={j.loading} value={e.text} onChange={ev=>j.change({text:ev.target.value})}/>
-         {!e.text&&!e.pieces.length&&<div className="hintSticker" aria-hidden><div className="hintTape"><Tape n={0}/></div><Sticker n={2}/><Sparkles className="sparks"/></div>}
-         {!hide&&e.pieces.map(p=><Decal key={p.key} p={p} active={p.key===piece} onPick={()=>setPiece(p.key)} change={move} remove={()=>remove(p)} zoom={()=>{setZoom(p.src||"");show("큰 사진")}}/>)}
+         {!e.text&&e.pieces.every(p=>p.key===starterTape.key)&&<div className="hintSticker" aria-hidden><Sticker n={2}/><Sparkles className="sparks"/></div>}
+         {!hide&&visiblePieces.map(p=><Decal key={p.key} p={p} active={p.key===piece} onPick={()=>setPiece(p.key)} change={move} remove={()=>remove(p)} zoom={()=>{setZoom(p.src||"");show("큰 사진")}}/>)}
+         {placing&&tape&&<button type="button" className="placeTarget" aria-label="테이프 놓을 위치 선택" onClick={ev=>{
+           if(ev.detail===0){const box=scroll.current!.getBoundingClientRect();placeAt(box.left+box.width/2,box.top+box.height/2)}
+           else placeAt(ev.clientX,ev.clientY);
+          }}/>}
         </div>
        </div>
-       {selected&&<div className="selectionBar"><button className="danger" aria-label="선택한 장식 삭제" onClick={()=>remove(selected)}><Trash2 size={15}/></button><button onClick={bringForward}><ArrowUpToLine size={15}/>맨 앞으로</button><button onClick={()=>move({...selected,x:.5,y:.5,r:0})}><RotateCcw size={15}/>가운데</button><button onClick={()=>setPiece(null)}><Check size={15}/>완료</button></div>}
+       {selected&&!tape&&<div className="selectionBar"><button className="danger" aria-label="선택한 장식 삭제" onClick={()=>remove(selected)}><Trash2 size={15}/></button><button onClick={bringForward}><ArrowUpToLine size={15}/>맨 앞으로</button><button onClick={()=>move({...selected,x:.5,y:.5,r:0})}><RotateCcw size={15}/>가운데</button><button onClick={()=>setPiece(null)}><Check size={15}/>완료</button></div>}
       </div>
-      <div className="statusbar">
+      {tape?<div className="tapeBar" role="toolbar" aria-label="테이프 편집">
+       {placing?<><span role="status">옮길 곳을 톡 눌러 줘</span><button onClick={()=>setPlacing(false)}>취소</button></>:<>
+        <button className="danger" onClick={()=>remove(tape)} aria-label="테이프 삭제"><Trash2/>삭제</button>
+        <button onClick={()=>setPlacing(true)} aria-label="테이프 이동"><Move/>이동</button>
+        <button onClick={()=>setDrawer("테이프 부분 삭제")}><Scissors/>부분 삭제</button>
+        {e.pieces.length>1&&<button aria-label="테이프 맨 앞으로" title="맨 앞으로" onClick={bringForward}><ArrowUpToLine/></button>}
+        <button className="tapeDone" onClick={()=>setPiece(null)}><Check/>완료</button>
+       </>}
+      </div>:<div className="statusbar">
        <span className="counter">{Array.from(e.text).length.toLocaleString()}자</span>
        {e.pieces.length>0&&<button onClick={()=>{setHide(!hide);setPiece(null)}}>{hide?<Eye size={15}/>:<EyeOff size={15}/>}{hide?"장식 보기":"장식 숨기기"}</button>}
        {j.status==="저장 실패"||j.status==="불러오기 실패"?<button className="error" onClick={()=>j.loading?j.load():j.commit()}><CloudAlert size={17}/>{j.status} · 다시 시도</button>:
        !j.live?<button className="error" onClick={j.load}>동기화 다시 연결</button>:<span className="status" aria-live="polite">{j.status==="저장됨"?<CheckCheck size={17}/>:<CloudCheck size={17}/>}{j.status==="대기 중"?"저장 중":j.status}</span>}
-      </div>
+      </div>}
       <div className="toolbar">
        {tools.map(t=><button key={t} className="tool" onClick={()=>t==="사진"?photo():show(t)} disabled={pending||j.loading} aria-label={titles[t]||t}><span><ToolArt n={t}/></span>{t}</button>)}
        <button className="primary save" disabled={pending||j.loading} onClick={save}>{pending?<LoaderCircle className="loading"/>:<Check strokeWidth={2.4}/>}<span>저장<span>하기</span></span></button>
@@ -210,11 +268,13 @@ export default function Diary(){
     {drawer==="삭제"&&<><p>{dateLabel(e.day)} 일기와 사진을 삭제할까? 삭제 후에는 되돌릴 수 없어.</p><div className="confirm"><button onClick={close} disabled={pending}>취소</button><button className="primary" onClick={erase} disabled={pending}>삭제하기</button></div></>}
     {drawer==="사진 떼기"&&photoToRemove&&<><p>이 사진을 일기에서 뗄까? 저장하면 일기장에 올린 사진도 삭제돼.</p><div className="confirm"><button onClick={close}>취소</button><button className="primary" onClick={()=>{remove(photoToRemove,true);setDrawer(null);setPhotoToRemove(null)}}>사진 떼기</button></div></>}
     {drawer==="큰 사진"&&zoom&&<Picture id={zoom} large/>}
+    {drawer==="테이프"&&<TapeList hint={hint} items={visiblePieces.filter(p=>p.kind==="tape")} pick={pickTape} drop={p=>{setDrawer(null);setHide(false);remove(p)}}/>}
+    {drawer==="테이프 부분 삭제"&&tape&&<CutTape p={tape} apply={applyCuts}/>}
     <Shelf mode={drawer} entry={e} patch={j.change} add={add} switchTo={setDrawer} photo={photo}/>
    </>}
-   </div>{msg&&<div className="dialogmsg">{msg}</div>}
+   </div>{msg&&!undo&&<div className="dialogmsg">{msg}</div>}
    </div>}
   </dialog>
-  {msg&&!drawer&&<div className="toast" role="status">{msg}{undo&&undo.day===e.day&&<button onClick={()=>{add(undo.piece);setUndo(null);setMsg("")}}>되돌리기</button>}</div>}
+  {msg&&!drawer&&<div className="toast" role="status">{msg}{undo&&undo.day===e.day&&<button onClick={undoPiece}>되돌리기</button>}</div>}
  </main>
 }
