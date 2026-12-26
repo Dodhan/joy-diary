@@ -1,0 +1,12 @@
+온글잎 의연체 (Ownglyph EuiyeonChae) — 폰트 출처 및 이용 안내
+제작: Eui*** & (주)보이저엑스, 2022년
+공식 배포: https://www.ownglyph.com/trial/368dc898-8353-490d-9a65-c8fe9264c8f3
+제작사 공식 웹폰트 원본:
+https://ownglyph-out-bucket.s3.ap-northeast-2.amazonaws.com/368dc898-8353-490d-9a65-c8fe9264c8f3/%EC%98%A8%EA%B8%80%EC%9E%8E%20%EC%9D%98%EC%97%B0%EC%B2%B4.woff2
+공식 FAQ (무료 폰트 항목): https://www.ownglyph.com/faq
+제작사 FAQ는 무료 폰트의 개인 및 상업적 사용과 웹폰트·임베딩 사용을 허용한다고 안내합니다.
+온글잎 샘플 폰트 라이선스 전문 참고: https://fontbee.waffle-gl.org/fonts/34
+원본 그대로 무료 재배포 및 소프트웨어 번들 사용이 가능하며, 폰트 자체의 유료 판매 또는 임의 수정 후 재배포는 금지됩니다.
+이 사이트에는 온글잎 의연체가 적용되어 있습니다. 웹폰트 파일은 제작사 제공 원본 그대로 배치했습니다.
+SHA-256: 198bc0fc0cc43676f5af4e98f9013ddadb4bbb7f6f27ffbf871ecae4694c73e4
+문의: ownglyph@voyagerx.com

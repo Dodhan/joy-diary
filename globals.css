@@ -372,3 +372,12 @@ diary-private-font button:disabled{opacity:.55}
 diary-private-font a{color:#a84766;text-decoration:underline}
 diary-private-font small{font-size:.85rem;color:#765d53;line-height:1.45}
 diary-private-font .private-font-toggle.loaded{font-family:"DiaryPrivateEuiyeon",sans-serif;font-size:1.2rem;font-weight:400}
+
+/* Official, unchanged Ownglyph webfont; same-origin delivery, no CSP change. */
+@font-face{font-family:"DiaryOfficialEuiyeon";src:url("./ownglyph-euiyeon.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+html[data-diary-private-font="official"] .title,
+html[data-diary-private-font="official"] .canvas textarea,
+html[data-diary-private-font="official"] .sample{font-family:"DiaryOfficialEuiyeon",var(--writing-font, sans-serif),sans-serif!important}
+html[data-diary-private-font="official"] .fontList:has(+ diary-private-font) button[aria-pressed="true"]{background:white;border-color:#f1deda;box-shadow:none}
+diary-private-font .official-font-toggle{font-family:"DiaryOfficialEuiyeon",sans-serif;font-size:1.3rem;font-weight:400}
+diary-private-font .private-font-panel>strong{border-top:1px solid #efd8da;padding-top:8px;margin-top:2px;font-size:.9rem;color:#765d53}
