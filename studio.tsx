@@ -1,5 +1,5 @@
 "use client";
-import {useState,useRef,useEffect,type PointerEvent as PE} from "react";
+import {createElement,useState,useRef,useEffect,type PointerEvent as PE} from "react";
 import {Move,Scissors,ChevronLeft,ChevronRight,Check,X,RotateCw,Scaling,Plus,CalendarDays,Heart,Search,Trash2,Download,ChevronDown,ImagePlus,PenLine} from "lucide-react";
 import {type Cut,mergeCuts,stripMask,type Entry,type Piece,type RecordMap,pad,weekDay,todayKey,dateLabel,moods,weather,names,fonts,fontFamilies,inks,papers,tapeNames,scales} from "./model";
 import {Sticker,Tape,Artwork,Face,ToolArt,Sky,Sparkles} from "./art";
@@ -64,7 +64,8 @@ export function Shelf({mode,entry,add,patch,switchTo,photo}:{mode:Drawer,entry:E
   <div className="sample" style={{fontFamily:fontFamilies[entry.font],color:inks[entry.ink],fontSize:(18+2*entry.size)*scales[entry.font]}}>소중한 오늘의 한 페이지 ♡</div>
   <Palette ink={entry.ink} pick={ink=>patch({ink})}/>
   <div className="sizes">{["작게","보통","크게","더 크게"].map((t,i)=><button key={t} aria-pressed={entry.size===i} onClick={()=>patch({size:i})}>{t}</button>)}</div>
-  <FontList font={entry.font} pick={font=>patch({font})}/>
+  <FontList font={entry.font} pick={font=>{document.dispatchEvent(new Event("diary-standard-font"));patch({font})}}/>
+  {createElement("diary-private-font")}
   <button className="primary wide" onClick={()=>switchTo(null)}><Check size={18}/>완료</button></>
  if(mode==="새 글씨")return <TextSticker entry={entry} add={add}/>;
  if(mode==="스티커")return <>

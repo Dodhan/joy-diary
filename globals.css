@@ -357,3 +357,18 @@ button.placeTarget:active:not(:disabled){scale:1}
  .toast button{pointer-events:auto}
 }
 @media(max-width:370px){.tapeBar .tapeDone svg{display:none}.tapeBar button{padding-inline:3px}.tapeRow .tapeChoice>span:first-child{width:35%}}
+
+/* Local-only diary font; does not change the saved entry's font index. */
+html[data-diary-private-font="on"] .title,
+html[data-diary-private-font="on"] .canvas textarea,
+html[data-diary-private-font="on"] .sample{font-family:"DiaryPrivateEuiyeon",var(--writing-font),sans-serif!important}
+html[data-diary-private-font="on"] .fontList:has(+ diary-private-font) button[aria-pressed="true"]{background:white;border-color:#f1deda;box-shadow:none}
+diary-private-font{display:block;margin:14px 0 4px}
+diary-private-font .private-font-panel{border:1px solid #efd8da;border-radius:13px;background:#fff9f8;padding:12px;display:grid;gap:8px}
+diary-private-font .private-font-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+diary-private-font button{min-height:40px;border:1px solid #f1deda;border-radius:10px;background:white;padding:8px 12px;font-weight:bold}
+diary-private-font button[aria-pressed="true"]{background:#ffe3ec;border-color:#db7898;color:#923c59}
+diary-private-font button:disabled{opacity:.55}
+diary-private-font a{color:#a84766;text-decoration:underline}
+diary-private-font small{font-size:.85rem;color:#765d53;line-height:1.45}
+diary-private-font .private-font-toggle.loaded{font-family:"DiaryPrivateEuiyeon",sans-serif;font-size:1.2rem;font-weight:400}
